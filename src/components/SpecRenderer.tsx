@@ -11,6 +11,7 @@ import { SpectrogramPlot } from '../charts/SpectrogramPlot';
 import { BarChart } from '../charts/BarChart';
 import { MapView } from '../charts/MapView';
 import { ReplayBar } from './ReplayBar';
+import { MetricsView } from './MetricsView';
 import { saveCsv } from '../app/platform';
 
 const useStyles = makeStyles({
@@ -231,6 +232,7 @@ export function SpecItem({ spec }: { spec: PlotSpec }) {
     case 'stats': return <StatsView spec={spec} />;
     case 'text': return <TextView spec={spec} />;
     case 'flow': return <FlowView spec={spec} />;
+    case 'metrics': return <MetricsView spec={spec} />;
     default: return null;
   }
 }

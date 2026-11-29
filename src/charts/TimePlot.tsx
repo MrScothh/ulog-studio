@@ -80,7 +80,7 @@ export function TimePlot({ spec }: { spec: TimePlotSpec }) {
         setCursor: [(u) => {
           const i = u.cursor.idx;
           u.root.classList.toggle('u-idle', i == null);
-          cursorSync.set(i != null ? (u.data[0][i] as number) : null);
+          cursorSync.set(ctx.logId, i != null ? (u.data[0][i] as number) : null);
         }],
         drawClear: [(u) => {
           if (spec.noModes) return;
@@ -135,15 +135,15 @@ export function TimePlot({ spec }: { spec: TimePlotSpec }) {
   }, [range, buildData, ctx.duration, spec]);
 
   // follow the cursor driven by the timeline, the map or the XY view (no re-broadcast)
-  useEffect(() => cursorSync.subscribe(() => {
-    if (cursorSync.source() !== 'ext') return;
+  useEffect(() => cursorSync.subscribe(ctx.logId, () => {
+    if (cursorSync.source(ctx.logId) !== 'ext') return;
     const u = plot.current;
     if (!u) return;
-    const t = cursorSync.get();
+    const t = cursorSync.get(ctx.logId);
     const inside = t != null && t >= (u.scales.x.min ?? 0) && t <= (u.scales.x.max ?? 0);
     u.root.classList.toggle('u-idle', !inside);
     (u.setCursor as (o: { left: number; top: number }, fire?: boolean, pub?: boolean) => void)(inside ? { left: u.valToPos(t!, 'x'), top: u.bbox.height / devicePixelRatio / 2 } : { left: -10, top: -10 }, false, false);
-  }), []);
+  }), [ctx.logId]);
 
   const onPng = () => plot.current && saveCanvasPng(plot.current.ctx.canvas, `${spec.id}.png`);
   const onCsv = () => {

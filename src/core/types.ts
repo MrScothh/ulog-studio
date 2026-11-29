@@ -127,9 +127,24 @@ export interface ReplaySpec {
 export interface FlowStep { title: string; sub?: string; kind?: 'source' | 'filter' | 'sink' | 'off' }
 export interface FlowSpec { kind: 'flow'; id: string; title: string; lanes: { label: string; steps: FlowStep[] }[]; note?: string }
 
+/** Metrics of several flights side by side, with the change against a reference flight. */
+export interface MetricRow {
+  label: string;
+  unit?: string;
+  /** numeric values per flight (null = not available) */
+  values?: (number | null)[];
+  /** or plain text per flight */
+  text?: (string | null)[];
+  digits?: number;
+  /** which direction is an improvement; undefined = neutral (no colour) */
+  better?: 'lower' | 'higher';
+  hint?: string;
+}
+export interface MetricsSpec { kind: 'metrics'; id: string; title: string; flights: string[]; ref: number; groups: { title: string; rows: MetricRow[] }[]; note?: string }
+
 export interface StatSpec { kind: 'stats'; id: string; items: { label: string; value: string; sub?: string; tone?: Tone }[] }
 
-export type PlotSpec = TimePlotSpec | FreqPlotSpec | XYPlotSpec | SpectrogramSpec | TableSpec | KVSpec | FindingsSpec | TextSpec | MapSpec | StatSpec | BarSpec | ReplaySpec | FlowSpec;
+export type PlotSpec = TimePlotSpec | FreqPlotSpec | XYPlotSpec | SpectrogramSpec | TableSpec | KVSpec | FindingsSpec | TextSpec | MapSpec | StatSpec | BarSpec | ReplaySpec | FlowSpec | MetricsSpec;
 
 export interface Section { id: string; title: string; description?: string; items: PlotSpec[]; /** start collapsed (advanced details) */ collapsed?: boolean }
 export interface PageSpec { id: string; sections: Section[] }
@@ -161,6 +176,20 @@ export interface LogSummary {
   hasFifoAccel: boolean;
   isSupportedVersion: boolean;
   alerts: TimelineAlert[];
+  /** stable identity of the vehicle (sys_uuid, else hardware + name), for per-vehicle settings */
+  vehicleKey?: string;
+  /** the monitored batteries (BAT1, BAT2…) and what each one powers (see analysis/battery.ts) */
+  batteries: BatterySummary[];
+}
+
+export interface BatterySummary {
+  num: number;
+  label: string;
+  role: 'motors' | 'avionics';
+  detected?: 'motors' | 'avionics';
+  overridden: boolean;
+  evidence: string;
+  currentMeasured: boolean;
 }
 
 export interface TopicField { topic: string; field: string }

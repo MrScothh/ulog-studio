@@ -10,6 +10,7 @@ import { quietSpectra, aliasingCheck, motorImbalance, hoverThrust, gpsReadiness,
 import { stepResponse } from '../analysis/stepresp';
 import { nonDefaultParams, fmtParam } from '../analysis/params';
 import { interp, minMax, mean } from '../dsp';
+import { batteries, roleText, BatteryInfo } from '../analysis/battery';
 import type { DecodedEvent } from '../events';
 import { LOG_LEVELS } from '../events';
 
@@ -95,20 +96,22 @@ export function infoTables(log: ULog): { left: [string, string][]; right: [strin
     for (let i = 0; i < av.count; i++) m = Math.max(m, Math.hypot(av.cols['xyz[0]'][i], av.cols['xyz[1]'][i], av.cols['xyz[2]'][i]));
     right.push(['Max rotation speed', `${(m * DEG).toFixed(1)} deg/s`]);
   }
-  const b = log.topic('battery_status');
-  if (b && b.cols['current_a']) {
-    const [, mc] = minMax(b.cols['current_a']);
-    if (mc > 0.1) right.push(['Average current', `${mean(b.cols['current_a']).toFixed(1)} A`], ['Max current', `${mc.toFixed(1)} A`]);
-    const dis = b.cols['discharged_mah'];
-    if (dis && dis[dis.length - 1] > 1) right.push(['Discharged', `${dis[dis.length - 1].toFixed(0)} mAh`]);
-    right.push(...batteryRows(log));
+  for (const bi of batteries(log)) {
+    const b = log.topic(bi.key)!;
+    right.push(...batteryRows(log, bi));
+    if (bi.currentMeasured && b.cols['current_a']) {
+      const [, mc] = minMax(b.cols['current_a']);
+      right.push([`${bi.label} current`, `${mean(b.cols['current_a']).toFixed(1)} A average, ${mc.toFixed(1)} A max`]);
+      const dis = b.cols['discharged_mah'];
+      if (dis && dis[dis.length - 1] > 1) right.push([`${bi.label} discharged`, `${dis[dis.length - 1].toFixed(0)} mAh`]);
+    }
   }
   return { left, right };
 }
 
-/** Battery voltage at the start and at the end of the log (median of 2 s), minimum under load, and per cell. */
-export function batteryRows(log: ULog): [string, string][] {
-  const b = log.topic('battery_status');
+/** One battery: voltage at the start and at the end of the log (median of 2 s), minimum while armed, per cell, role. */
+export function batteryRows(log: ULog, bi: BatteryInfo): [string, string][] {
+  const b = log.topic(bi.key);
   if (!b || !b.cols['voltage_v']) return [];
   const idx: number[] = [];
   for (let i = 0; i < b.count; i++) if (b.cols['voltage_v'][i] > 1) idx.push(i);
@@ -120,19 +123,24 @@ export function batteryRows(log: ULog): [string, string][] {
   const arms = armedIntervals(log);
   const loaded = idx.filter((i) => !arms.length || arms.some(([a, c]) => t(i) >= a && t(i) <= c)).map(v);
   const v0 = med(first), v1 = med(last), vmin = loaded.length ? minMax(loaded)[0] : NaN;
-  const rows: [string, string][] = [['Battery voltage', `${v0.toFixed(2)} → ${v1.toFixed(2)} V${isFinite(vmin) ? `  (min ${vmin.toFixed(2)} V under load)` : ''}`]];
+  const motors = bi.role === 'motors';
+  const minTxt = (x: number) => (isFinite(x) ? `  (min ${x.toFixed(2)} V${motors ? ' under load' : ' while armed'})` : '');
+  const name = `${bi.label} · ${roleText(bi.role)}`;
+  const rows: [string, string][] = [[`${name} voltage`, `${v0.toFixed(2)} → ${v1.toFixed(2)} V${minTxt(vmin)}`]];
   // per-cell: measured cells if the battery reports them, otherwise pack voltage / cell count
-  const n = (log.params.get('BAT1_N_CELLS') ?? 0) || (b.cols['cell_count'] ? minMax(b.cols['cell_count'])[1] : 0);
+  const n = bi.cells;
   const cellCols: Float64Array[] = [];
   for (let k = 0; k < 14; k++) { const c = b.cols[`voltage_cell_v[${k}]`]; if (c && c.some((x) => x > 2.5 && x < 4.6)) cellCols.push(c); }
   if (cellCols.length >= 2) {
     const at = (sel: number[]) => cellCols.map((c) => med(sel.map((i) => c[i])));
     const c0 = at(idx.filter((i) => t(i) <= t(idx[0]) + 2)), c1 = at(idx.filter((i) => t(i) >= t(idx[idx.length - 1]) - 2));
     const span = (a: number[]) => `${minMax(a)[0].toFixed(2)}–${minMax(a)[1].toFixed(2)}`;
-    rows.push([`Cell voltage (${cellCols.length}S, measured)`, `${span(c0)} → ${span(c1)} V`]);
+    rows.push([`${bi.label} cell voltage (${cellCols.length}S, measured)`, `${span(c0)} → ${span(c1)} V`]);
   } else if (n > 0) {
-    rows.push([`Cell voltage (${n}S, average)`, `${(v0 / n).toFixed(2)} → ${(v1 / n).toFixed(2)} V${isFinite(vmin) ? `  (min ${(vmin / n).toFixed(2)} V under load)` : ''}`]);
+    rows.push([`${bi.label} cell voltage (${n}S, average)`, `${(v0 / n).toFixed(2)} → ${(v1 / n).toFixed(2)} V${isFinite(vmin) ? `  (min ${(vmin / n).toFixed(2)} V${motors ? ' under load' : ' while armed'})` : ''}`]);
   }
+  rows.push([`${bi.label} powers`, `${roleText(bi.role)} · ${bi.overridden ? 'set by you' : bi.detected ? 'detected from the data' : 'assumed'} (change on the Power page)`]);
+  if (!bi.currentMeasured) rows.push([`${bi.label} current`, 'not measured (reads 0 A)']);
   return rows;
 }
 
@@ -186,7 +194,7 @@ export function overviewFindings(log: ULog, events?: DecodedEvent[]): Finding[] 
   const ht = hoverThrust(log);
   if (ht) {
     const tone: Tone = ht.meanHt > 0.7 ? 'danger' : ht.meanHt > 0.6 || ht.meanHt < 0.2 ? 'warning' : 'good';
-    f.push({ tone, title: `Hover thrust ${ht.meanHt.toFixed(2)} (normalised to ${ht.vref.toFixed(1)} V: ${ht.meanNorm.toFixed(2)})`, detail: tone === 'good' ? 'Good thrust margin.' : 'Low thrust margin for manoeuvres and wind.' });
+    f.push({ tone, title: `Hover thrust ${ht.meanHt.toFixed(2)}${ht.meanNorm !== undefined ? ` (normalised to ${ht.vref.toFixed(1)} V: ${ht.meanNorm.toFixed(2)})` : ''}`, detail: tone === 'good' ? 'Good thrust margin.' : 'Low thrust margin for manoeuvres and wind.' });
   }
   if (!f.some((x) => x.tone === 'warning' || x.tone === 'danger')) f.unshift({ tone: 'good', title: 'No significant issues detected' });
   const order: Record<Tone, number> = { danger: 0, warning: 1, info: 2, neutral: 3, good: 4 };
@@ -340,12 +348,17 @@ function filterMarks(log: ULog) {
 export function powerPage(log: ULog): PageSpec {
   const ht = hoverThrust(log);
   const hov: PlotSpec[] = [];
-  if (ht) {
+  const bats = batteries(log);
+  if (ht && !ht.norm) {
+    hov.push({ kind: 'text', id: 'hover-nobat', tone: 'info', title: 'Not normalised: no logged battery powers the motors', text: 'The motor pack is not monitored in this log (for example BAT2 not connected), so the hover thrust cannot be corrected for its voltage. The raw hover thrust rises as the motor pack discharges; a jump or a drift beyond that hints at a change of mass, heating or a tired pack. If one of the logged batteries does power the motors, set it at the top of this page.' });
+    hov.push({ kind: 'time', id: 'hover', title: 'Hover thrust estimate', series: [{ label: 'Hover thrust estimate', t: ht.t, y: Float32Array.from(ht.ht), color: 0 }] });
+    hov.push({ kind: 'kv', id: 'hover-kv', title: 'Hover thrust', items: [['Mean hover thrust', ht.meanHt.toFixed(3)], ['Drift first→last third', `${ht.driftPct >= 0 ? '+' : ''}${ht.driftPct.toFixed(1)} %`]] });
+  } else if (ht && ht.norm && ht.meanNorm !== undefined) {
     hov.push({ kind: 'time', id: 'hover', title: `Hover thrust vs voltage (normalised to ${ht.vref.toFixed(1)} V)`, series: [
       { label: 'Hover thrust estimate', t: ht.t, y: Float32Array.from(ht.ht), color: 0 },
       { label: `Hover thrust × V / ${ht.vref.toFixed(1)} V`, t: ht.t, y: Float32Array.from(ht.norm), color: 1 },
     ], note: ht.batScale ? 'MC_BAT_SCALE_EN=1: PX4 already compensates thrust for battery voltage.' : undefined });
-    hov.push({ kind: 'time', id: 'hover-v', title: 'Battery voltage during hover estimate', yLabel: 'V', series: [{ label: 'Voltage', t: ht.t, y: Float32Array.from(ht.v), color: 2 }], height: 180 });
+    if (ht.v) hov.push({ kind: 'time', id: 'hover-v', title: `${ht.motorLabel ?? 'Motor battery'} voltage during hover estimate`, yLabel: 'V', series: [{ label: 'Voltage', t: ht.t, y: Float32Array.from(ht.v), color: 2 }], height: 180 });
     hov.push({ kind: 'kv', id: 'hover-kv', title: 'Hover thrust', items: [
       ['Mean hover thrust', ht.meanHt.toFixed(3)], ['Mean normalised hover thrust', ht.meanNorm.toFixed(3)],
       ['Reference voltage', `${ht.vref.toFixed(2)} V${ht.cells ? ` (${ht.cells}S × 3.9 V)` : ''}`],
@@ -354,6 +367,14 @@ export function powerPage(log: ULog): PageSpec {
   }
   const b = log.topic('battery_status');
   const cells: PlotSpec[] = [];
+  const batItems: PlotSpec[] = [];
+  if (bats.length) {
+    // what each battery powers is shown (and set) above the page; here only what needs attention
+    const items: Finding[] = [];
+    if (!bats.some((b) => b.role === 'motors')) items.push({ tone: 'info', title: 'No logged battery powers the motors', detail: 'The motor pack is not monitored in this log (for example BAT2 not connected or not configured), so the hover thrust is not normalised on voltage.' });
+    for (const bi of bats.filter((b) => !b.currentMeasured)) items.push({ tone: 'warning', title: `${bi.label} current is not measured`, detail: `current_a stays at 0 A while armed: the power module has no current sensor, or BAT${bi.num}_I_CHANNEL / BAT${bi.num}_A_PER_V are not configured. Current, consumed capacity and energy are unknown and are not plotted.` });
+    if (items.length) batItems.push({ kind: 'findings', id: 'bat-role', title: 'Batteries', items });
+  }
   if (b) {
     const s = [];
     for (let i = 0; i < 14; i++) { const c = b.cols[`voltage_cell_v[${i}]`]; if (c && maxAbs(c) > 0.5) s.push(ser(log, 'battery_status', `voltage_cell_v[${i}]`, `Cell ${i + 1}`, i % 8)); }
@@ -363,7 +384,7 @@ export function powerPage(log: ULog): PageSpec {
   return {
     id: 'power',
     sections: [
-      sec('power', 'Power', [FR.power(log), ...cells, FR.temperature(log)]),
+      sec('power', 'Power', [...batItems, FR.power(log), ...cells, FR.temperature(log)]),
       sec('hover', 'Hover thrust normalised on voltage', hov.length ? hov : [{ kind: 'text', id: 'nohover', text: 'hover_thrust_estimate / battery_status not available or no airborne segment.', tone: 'info' }]),
     ],
   };

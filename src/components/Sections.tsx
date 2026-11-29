@@ -4,6 +4,7 @@ import { ChevronDownRegular, ChevronRightRegular } from '@fluentui/react-icons';
 import type { PageSpec, Section } from '../core/types';
 import { SpecItem, isHalfWidth } from './SpecRenderer';
 import { prefs } from '../app/prefs';
+import { usePaneWidth } from '../app/pane';
 
 const useStyles = makeStyles({
   page: { display: 'flex', flexDirection: 'column', gap: '22px' },
@@ -14,7 +15,7 @@ const useStyles = makeStyles({
   chev: { marginTop: '3px', color: tokens.colorNeutralForeground3, flexShrink: 0 },
   desc: { color: tokens.colorNeutralForeground3, maxWidth: '110ch' },
   count: { color: tokens.colorNeutralForeground3, marginLeft: '6px', fontWeight: tokens.fontWeightRegular },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px', '@media (max-width: 1100px)': { gridTemplateColumns: 'minmax(0, 1fr)' } },
+  grid: { display: 'grid', gap: '12px' },
   full: { gridColumn: '1 / -1' },
   empty: { color: tokens.colorNeutralForeground3 },
 });
@@ -32,6 +33,8 @@ export function SectionView({ section, pageId }: { section: Section; pageId?: st
     window.addEventListener('ulog-open-section', on);
     return () => window.removeEventListener('ulog-open-section', on);
   }, [section.id]);
+  // two columns only when the pane (not the window) is wide enough: side-by-side panes get one
+  const twoCols = usePaneWidth() >= 880;
   const charts = section.items.filter((i) => ['time', 'freq', 'xy', 'spectrogram', 'map', 'bars'].includes(i.kind)).length;
   return (
     <section id={`sec-${section.id}`} className={s.section}>
@@ -43,7 +46,7 @@ export function SectionView({ section, pageId }: { section: Section; pageId?: st
         </div>
       </div>
       {!collapsed && (section.items.length ? (
-        <div className={s.grid}>
+        <div className={s.grid} style={{ gridTemplateColumns: twoCols ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }}>
           {section.items.map((it) => <div key={it.id} className={mergeClasses(!isHalfWidth(it) && s.full)} style={{ minWidth: 0 }}><SpecItem spec={it} /></div>)}
         </div>
       ) : <Caption1 className={s.empty}>No data for this section in the log.</Caption1>)}

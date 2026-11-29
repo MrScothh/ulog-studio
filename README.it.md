@@ -17,8 +17,9 @@ tabella info (airframe, hardware, versione, durata, distanza, velocità, inclina
 
 **In più:**
 - **Replay del volo** da 1× a 20×: drone orientato con la scia sulla mappa satellitare e sulla vista dall'alto, quota, velocità al suolo, velocità verticale e rotta in tempo reale.
-- **Batteria**: tensione del pacco e per cella a inizio e fine log, minima sotto carico.
-- **Confronto tra più voli** con metriche identiche: vibrazioni e oscillazioni misurate solo in hover tranquillo, hover thrust, squilibrio dei motori, errore di assetto, dropout, CPU; sovrapposizione delle PSD.
+- **Batterie**: ogni batteria monitorata (BAT1, BAT2…), cosa alimenta (riconosciuto dai dati o impostato per veicolo), tensione del pacco e per cella a inizio e fine log, corrente solo dove è misurata davvero.
+- **Confronto tra voli**: cosa è cambiato tra i voli (parametri di tuning) e come si sono mossi i risultati (vibrazioni, oscillazioni, errore di assetto, margini del rate loop, ritardo dei filtri, hover thrust, motori, dropout), ciascuno con la variazione rispetto a un volo di riferimento colorata meglio/peggio; spettri e curve sovrapposti e allineati al decollo.
+- **Affiancati**: due log, o due pagine dello stesso log, uno accanto all'altro con timeline, zoom e cursore propri; ogni pagina ricorda la posizione di scorrimento.
 - **Diff dei parametri** tra log e file `.params` di QGroundControl (trascinali nella finestra).
 - **PSD solo sui tratti di hover tranquillo**: in aria, stick centrati, velocità sotto 2,5 m/s, con soglia adattiva.
 - **Filtri `IMU_GYRO_*`**: la catena che PX4 esegue davvero (notch dinamici e statici, passa-basso del gyro, derivata, passa-basso del D del primo ordine, alla frequenza grezza del gyro in uso) disegnata con il ritardo aggiunto da ogni filtro; verifica che ogni notch stia su un picco di vibrazione reale; simulazione **what-if** sul gyro FIFO grezzo con il rumore che ogni scelta manda ai motori. La simulazione è verificata sul log stesso: velocità filtrata e ingresso del termine D calcolati da PX4, e coppia comandata registrata.

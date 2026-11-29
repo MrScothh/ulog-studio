@@ -9,6 +9,12 @@ They usually open, but the analyses look for v1.17+ topic and field names, so so
 **Fixed-wing, VTOL, rovers?**
 The general pages (map, tracking, power, GPS, system, parameters, messages, explorer) work for any vehicle type. The tuning pages (Gyro filters, Rate loop) model the multicopter rate controller.
 
+**My motors run on a separate battery (or BAT2 is not always connected).**
+On the Power page, *What each battery powers* lists every battery in the log. The app guesses from the data (a motor battery sags when the motors spin up); set BAT1 to *Avionics & sensors only* and BAT2 to *Powers the motors* if it guessed wrong. The choice is remembered for that vehicle. When the motor battery is not in a log, the hover thrust is simply not normalised on voltage.
+
+**Current and consumed mAh are missing.**
+The battery reads 0 A while armed: the power module has no current sensor, or `BATn_I_CHANNEL` / `BATn_A_PER_V` are not configured. The app says so instead of plotting zeros.
+
 **The Rate loop page says "not enough clean stick input".**
 The fit needs sharp stick doublets on that axis, logged at high rate. See [Logging setup](Logging-setup.md). You can also zoom on any manoeuvre and press *Use zoom range*.
 

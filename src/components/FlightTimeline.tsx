@@ -63,7 +63,7 @@ export function FlightTimeline({ log, title }: { log: LogSummary; title?: React.
   const ref = useRef<HTMLDivElement>(null);
   const width = useWidth(ref);
   const range = useTimeRange(log.id);
-  const cur = useCursorT();
+  const cur = useCursorT(log.id);
   const [open, setOpen] = useState<boolean>(prefs.get('timelineOpen', false));
   const [drag, setDrag] = useState<[number, number] | null>(null);
   const t0 = Math.min(0, log.modes[0]?.t0 ?? 0), t1 = log.durationS;
@@ -91,7 +91,7 @@ export function FlightTimeline({ log, title }: { log: LogSummary; title?: React.
   const onMove = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
     const px = Math.min(LANE_X + w, Math.max(LANE_X, e.clientX - r.left));
-    cursorSync.set(tAt(px), 'ext');
+    cursorSync.set(log.id, tAt(px), 'ext');
     if (drag) setDrag([drag[0], px]);
   };
   const onUp = (e: React.PointerEvent) => {
@@ -127,7 +127,7 @@ export function FlightTimeline({ log, title }: { log: LogSummary; title?: React.
         </Button>
       </div>
       <div ref={ref} className={s.track} style={{ height: H }}
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => { if (!drag) cursorSync.set(null, 'ext'); }}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => { if (!drag) cursorSync.set(log.id, null, 'ext'); }}
         onDoubleClick={() => timeSync.set(log.id, null)} role="group" aria-label="Flight timeline">
         <span className={s.laneLabel} style={{ top: Y_MODE + 6 }}>Mode</span>
         <div className={s.modeLane} style={{ top: Y_MODE, left: LANE_X, width: w }}>
@@ -146,7 +146,7 @@ export function FlightTimeline({ log, title }: { log: LogSummary; title?: React.
         <div className={s.alertLane} style={{ top: Y_ALERT, left: 0, width: LANE_X + w }}>
           {log.alerts.filter((a) => a.severity !== 'info' || a.kind === 'param').map((a, i) => (
             <Tooltip key={i} relationship="description" content={`${fmtTime(a.t)} · ${a.text}`}>
-              <div className={s.mark} style={{ left: Math.max(LANE_X + 5, x(a.t)) }} onPointerDown={(e) => e.stopPropagation()} onClick={() => { zoomTo(a.t - 10, a.t + 10); cursorSync.set(a.t, 'ext'); }}>
+              <div className={s.mark} style={{ left: Math.max(LANE_X + 5, x(a.t)) }} onPointerDown={(e) => e.stopPropagation()} onClick={() => { zoomTo(a.t - 10, a.t + 10); cursorSync.set(log.id, a.t, 'ext'); }}>
                 <div className={s.dot} style={{ backgroundColor: a.kind === 'param' ? tokens.colorBrandForeground1 : SEV_COLOR[a.severity] }} />
               </div>
             </Tooltip>
@@ -174,8 +174,8 @@ export function FlightTimeline({ log, title }: { log: LogSummary; title?: React.
         <div className={s.list} role="list" aria-label="Alerts">
           {log.alerts.length === 0 && <Caption1 className={s.muted}>No alerts in this log.</Caption1>}
           {log.alerts.map((a, i) => (
-            <div key={i} role="listitem" className={mergeClasses(s.row)} onClick={() => { zoomTo(a.t - 10, a.t + 10); cursorSync.set(a.t, 'ext'); }} title={a.detail ?? a.text}
-              onMouseEnter={() => cursorSync.set(a.t, 'ext')}>
+            <div key={i} role="listitem" className={mergeClasses(s.row)} onClick={() => { zoomTo(a.t - 10, a.t + 10); cursorSync.set(log.id, a.t, 'ext'); }} title={a.detail ?? a.text}
+              onMouseEnter={() => cursorSync.set(log.id, a.t, 'ext')}>
               <span className={s.rowTime}>{fmtTime(a.t)}</span>
               {toneIcon(a.severity === 'info' ? (a.kind === 'takeoff' || a.kind === 'landing' ? 'good' : 'info') : a.severity)}
               <span className={s.rowText}>{a.text}<span className={s.muted}>{a.kind === 'event' || a.kind === 'message' ? '' : `  · ${a.kind}`}</span></span>

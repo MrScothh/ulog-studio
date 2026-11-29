@@ -23,8 +23,9 @@
 **On top of that**
 - **Flight timeline** — modes, armed/in-air, time-located alerts (events, failsafes, dropouts, parameter changes, takeoff/landing); drag to zoom, click a mode to zoom on it. The cursor is shared between every chart, the map and the top-down view.
 - **Flight replay** — play the flight back at 1–20× with the drone (heading and trail) on the satellite map and the top view, live height, ground speed, climb rate and heading.
-- **Battery** — pack and per-cell voltage at the start and end of the log, minimum under load.
-- **Multi-flight comparison** with identical metrics (vibration and oscillation measured on quiet hover only, hover thrust, motor imbalance, attitude error, dropouts, CPU) and overlaid spectra.
+- **Batteries** — every monitored battery (BAT1, BAT2…), what it powers (detected from the data, or set per vehicle), pack and per-cell voltage at start and end, current only where it is really measured.
+- **Compare flights** — what changed between the flights (tuning parameters) and how the results moved: vibration, oscillation, attitude error, rate-loop margins, filter delay, hover thrust, motors, dropouts, each with the change against a reference flight coloured better/worse; overlaid spectra and curves aligned on takeoff.
+- **Side by side** — two logs, or two pages of one log, next to each other with their own timeline, zoom and cursor; every page remembers its scroll position.
 - **Parameter diff** between logs and QGroundControl `.params` files (just drop them in).
 - **Quiet-hover PSD** — airborne, sticks centred, speed < 2.5 m/s, adaptive threshold.
 - **Gyro filters (`IMU_GYRO_*`)** — the chain PX4 actually runs (dynamic and static notches, gyro low-pass, derivative, first-order D low-pass, at the raw rate of the gyro in use) drawn with the delay each filter adds; checks that every notch sits on a real vibration peak; **what-if replay** on the raw FIFO gyro with the noise each setting sends to the motors. The replay is checked against the log itself: PX4's own filtered rate and D-term input, and the logged torque command.

@@ -1,12 +1,12 @@
 # Flight pages
 
-Each page is a list of collapsible sections; the *Jump to* buttons at the top scroll to a section (and open it if it was collapsed). Every time chart shares the timeline zoom and cursor; each chart can be enlarged, saved as PNG or exported as CSV from its corner buttons.
+Each page is a list of collapsible sections; the *Jump to* buttons at the top scroll to a section (and open it if it was collapsed). Each page remembers where you scrolled, per log: switching page or log tab and coming back returns to the same place. Every time chart shares the timeline zoom and cursor; each chart can be enlarged, saved as PNG or exported as CSV from its corner buttons.
 
 ## Overview
 
 - **Summary**: duration, distance, speeds, tilt, current, and the **automatic checks**: firmware older than v1.17, corrupt data, logger dropouts, vibration level, aliasing risk, motor imbalance and saturation, CPU load, failsafes, error events in flight and in the pre-flight checks, hover thrust. A green "no significant issues" when nothing stands out.
 - **Trajectory & replay**: map, top-down position and the [flight replay](Timeline-and-replay.md).
-- **Vehicle & log**: airframe, hardware, software version, vehicle UUID, battery start/end voltage per pack and **per cell** (measured cells when the battery reports them, otherwise pack voltage divided by `BAT1_N_CELLS`), minimum voltage under load.
+- **Vehicle & log**: airframe, hardware, software version, vehicle UUID; for every battery (BAT1, BAT2…) what it powers, voltage at start and end, **per cell** (measured cells when the battery reports them, otherwise pack voltage divided by `BATn_N_CELLS`), minimum voltage while armed, and whether the current is measured.
 
 ## Tracking
 
@@ -30,8 +30,9 @@ Each page is a list of collapsible sections; the *Jump to* buttons at the top sc
 
 ## Power
 
-- **Power**: battery voltage, current, consumed capacity, temperatures.
-- **Hover thrust normalised on voltage**: hover thrust corrected for the battery voltage and its drift during the flight (a rising value at constant voltage hints at a tired battery or motors).
+- **What each battery powers** (top of the page): one row per monitored battery (BAT1, BAT2…). The app detects from the log whether a battery powers the motors: its voltage drops at takeoff and dips when the thrust rises. You can set each one by hand (*Powers the motors* / *Avionics & sensors only*); the choice is remembered for the vehicle and applies to its other logs. A battery missing from a log (for example BAT2 not connected) is ignored.
+- **Power**: voltage of every battery, current and consumed capacity only where current is actually measured (a power module without current sensor reads 0 A: the page says so instead of plotting zeros), remaining charge, 5 V and 3.3 V rails, temperatures.
+- **Hover thrust normalised on voltage**: hover thrust corrected for the voltage of the battery that powers the motors, and its drift over the flight (a rising value at constant voltage hints at a tired pack or motors). When no logged battery powers the motors, the raw hover thrust is shown instead.
 
 ## GPS & estimator
 

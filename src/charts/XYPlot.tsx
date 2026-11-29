@@ -35,7 +35,7 @@ export function XYPlot({ spec }: { spec: XYPlotSpec }) {
   const plot = useRef<uPlot | null>(null);
   const pts = useRef<{ x: number[]; y: number[]; t: number[]; h?: number[] } | null>(null);
   const height = spec.height ?? 320;
-  const cur = useCursorT();
+  const cur = useCursorT(ctx.logId);
 
   useEffect(() => {
     if (!target.current || width < 60) return;
@@ -99,9 +99,9 @@ export function XYPlot({ spec }: { spec: XYPlotSpec }) {
         const d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = i; }
       }
-      cursorSync.set(best >= 0 ? p.t[best] : null, 'ext');
+      cursorSync.set(ctx.logId, best >= 0 ? p.t[best] : null, 'ext');
     };
-    const onLeave = () => { if (!replayState.get().playing) cursorSync.set(null, 'ext'); };
+    const onLeave = () => { if (!replayState.get().playing) cursorSync.set(ctx.logId, null, 'ext'); };
     u.over.addEventListener('mousemove', onMove);
     u.over.addEventListener('mouseleave', onLeave);
     const unreg = ctx.register?.(spec.id, spec.title, () => u.ctx.canvas.toDataURL('image/png'));

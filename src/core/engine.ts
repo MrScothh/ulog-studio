@@ -8,6 +8,7 @@ import { filtersPage, FiltersRequest, rateLoopPage, RateLoopRequest, comparePage
 import { parseQgcParams, ParamSet } from './analysis/params';
 import type { PlantFit } from './analysis/plantid';
 import { gnssTopic } from './px4';
+import { batteries, setBatteryRole, BatteryRole } from './analysis/battery';
 
 interface Entry { log: ULog; name: string; size: number; events?: EventsResult; fits: Map<string, PlantFit | undefined>; pages: Map<string, PageSpec> }
 
@@ -43,6 +44,7 @@ export class Engine {
       if (u) { const i = u.findIndex((v) => v > 0); if (i >= 0) utcStart = u[i] / 1e3 - d.t[i] * 1e3; }
     }
     const af = airframeName(log);
+    const uuid = log.infoString('sys_uuid');
     return {
       id, fileName: name, sizeBytes: size, durationS: log.durationS, startTimestamp: log.startTimestamp, utcStart,
       hw: log.infoString('ver_hw'), sw: log.infoString('ver_sw'), swVersion: versionString(log.infoNumber('ver_sw_release')),
@@ -51,7 +53,17 @@ export class Engine {
       topicCount: log.topicKeys().length, warnings: log.warnings, dropouts: log.dropouts, paramChanges: log.changedParams,
       hasFifoGyro: log.has('sensor_gyro_fifo'), hasFifoAccel: log.has('sensor_accel_fifo'), isSupportedVersion: isSupportedVersion(log),
       alerts: this.alerts(id),
+      vehicleKey: uuid || [log.infoString('ver_hw'), log.infoString('sys_name'), af?.id].filter(Boolean).join(':') || undefined,
+      batteries: batteries(log).map((b) => ({ num: b.num, label: b.label, role: b.role, detected: b.detected, overridden: b.overridden, evidence: b.evidence, currentMeasured: b.currentMeasured })),
     };
+  }
+
+  /** Override what battery `num` (BAT1, BAT2…) powers, null = automatic; invalidates the cached pages. */
+  setBatteryRoles(id: string, roles: Record<number, BatteryRole | null>): LogSummary {
+    const e = this.get(id);
+    for (const [num, role] of Object.entries(roles)) setBatteryRole(e.log, Number(num), role ?? undefined);
+    e.pages.clear();
+    return this.summary(id);
   }
 
   /** Time-located alerts for the flight timeline (events, messages, failsafe, dropouts, parameter changes, takeoff/landing). */
@@ -133,9 +145,9 @@ export class Engine {
   removeParamsFile(name: string) { this.paramFiles = this.paramFiles.filter((p) => p.name !== name); }
   paramFileNames(): string[] { return this.paramFiles.map((p) => p.name); }
 
-  compare(ids: string[], paramFiles: string[] = []): PageSpec {
-    const entries = ids.map((id) => ({ id, name: this.get(id).name.replace(/\.ulg$/i, ''), log: this.get(id).log }));
-    return comparePage(entries, this.paramFiles.filter((p) => paramFiles.includes(p.name)));
+  compare(ids: string[], paramFiles: string[] = [], refIndex = 0): PageSpec {
+    const entries = ids.map((id) => { const e = this.get(id); return { id, name: e.name.replace(/\.ulg$/i, ''), log: e.log, fits: e.fits }; });
+    return comparePage(entries, this.paramFiles.filter((p) => paramFiles.includes(p.name)), refIndex);
   }
 
   paramDiff(selection: string[], includeMissing = false): PageSpec {

@@ -6,6 +6,7 @@ import {
 } from '../dsp';
 import { quietHoverWindows, chunks, inWindows, armedIntervals, airborneIntervals, gnssTopic, eulerCols, QuietWindows } from '../px4';
 import type { Finding } from '../types';
+import { motorBattery } from './battery';
 
 export const DEG = 180 / Math.PI;
 
@@ -182,13 +183,25 @@ export function motorImbalance(log: ULog): MotorImbalance | undefined {
 
 // ------------------------------------------------------------ hover thrust vs voltage
 export interface HoverThrust {
-  t: Float64Array; ht: Float64Array; v: Float64Array; norm: Float64Array; vref: number; cells: number;
-  meanHt: number; meanNorm: number; driftPct: number; batScale: boolean;
+  t: Float64Array; ht: Float64Array; vref: number; cells: number;
+  /** voltage of the motor battery during the estimate (when one is logged) */
+  v?: Float64Array;
+  /** which battery powers the motors (BAT1, BAT2…) */
+  motorLabel?: string;
+  meanHt: number; batScale: boolean;
+  /** normalised on the battery voltage: only when the monitored battery powers the motors */
+  norm?: Float64Array; meanNorm?: number;
+  /** drift first → last third: of the normalised value when available, otherwise of the raw hover thrust [%] */
+  driftPct: number;
+  /** false: no logged battery powers the motors, so no normalisation */
+  motorBattery: boolean;
 }
 
 export function hoverThrust(log: ULog, vrefOverride?: number): HoverThrust | undefined {
-  const h = log.topic('hover_thrust_estimate'), b = log.topic('battery_status');
-  if (!h || !b) return undefined;
+  const h = log.topic('hover_thrust_estimate');
+  if (!h) return undefined;
+  const mb = motorBattery(log);
+  const b = mb ? log.topic(mb.key) : undefined;
   const air = airborneIntervals(log);
   const m = inWindows(h.t, air.map(([a, c]) => [a + 5, c - 3] as [number, number]));
   const idx: number[] = [];
@@ -196,13 +209,14 @@ export function hoverThrust(log: ULog, vrefOverride?: number): HoverThrust | und
   if (idx.length < 10) return undefined;
   const t = Float64Array.from(idx, (i) => h.t[i]);
   const ht = Float64Array.from(idx, (i) => h.cols['hover_thrust'][i]);
-  const v = interp(t, b.t, b.cols['voltage_v']);
-  const cells = log.params.get('BAT1_N_CELLS') ?? (b.cols['cell_count'] ? b.cols['cell_count'][0] : 0);
-  const vref = vrefOverride ?? (cells > 0 ? cells * 3.9 : median(v));
-  const norm = Float64Array.from(ht, (x, i) => (x * v[i]) / vref);
-  const third = Math.max(1, Math.floor(norm.length / 3));
-  const a = mean(norm.subarray(0, third)), c = mean(norm.subarray(norm.length - third));
-  return { t, ht, v, norm, vref, cells, meanHt: mean(ht), meanNorm: mean(norm), driftPct: (100 * (c - a)) / a, batScale: (log.params.get('MC_BAT_SCALE_EN') ?? 0) > 0 };
+  const v = b && mb ? interp(t, b.t, b.cols['voltage_v']) : undefined;
+  const cells = mb?.cells ?? 0;
+  const vref = vrefOverride ?? (cells > 0 ? cells * 3.9 : v ? median(v) : NaN);
+  const norm = v ? Float64Array.from(ht, (x, i) => (x * v[i]) / vref) : undefined;
+  const ref = norm ?? ht;
+  const third = Math.max(1, Math.floor(ref.length / 3));
+  const a = mean(ref.subarray(0, third)), c = mean(ref.subarray(ref.length - third));
+  return { t, ht, v, norm, vref, cells, meanHt: mean(ht), meanNorm: norm ? mean(norm) : undefined, driftPct: (100 * (c - a)) / a, batScale: (log.params.get('MC_BAT_SCALE_EN') ?? 0) > 0, motorBattery: !!v, motorLabel: mb?.label };
 }
 
 // ------------------------------------------------------------ GPS readiness at arming

@@ -25,17 +25,24 @@ export function useTimeRange(logId: string): Range {
   return useSyncExternalStore((l) => timeSync.subscribe(logId, l), () => timeSync.get(logId));
 }
 
-/** Cursor position shared across plots (seconds), for the mode timeline & readouts. */
-let cursorT: number | null = null;
-let cursorSrc: 'plot' | 'ext' = 'plot';
-const cursorListeners = new Set<() => void>();
-export const cursorSync = {
-  get: () => cursorT,
-  /** 'plot' = set by a uPlot chart (charts sync natively); 'ext' = map, XY view or timeline (charts follow). */
-  source: () => cursorSrc,
-  set(t: number | null, src: 'plot' | 'ext' = 'plot') { if (t !== cursorT || src !== cursorSrc) { cursorT = t; cursorSrc = src; cursorListeners.forEach((l) => l()); } },
-  subscribe(l: () => void) { cursorListeners.add(l); return () => { cursorListeners.delete(l); }; },
+/** Cursor position (seconds) shared by the plots, map, top view, replay and timeline of one log. */
+interface Cursor { t: number | null; src: 'plot' | 'ext'; listeners: Set<() => void> }
+const cursors = new Map<string, Cursor>();
+const cur = (logId: string): Cursor => {
+  let c = cursors.get(logId);
+  if (!c) { c = { t: null, src: 'plot', listeners: new Set() }; cursors.set(logId, c); }
+  return c;
 };
-export function useCursorT(): number | null {
-  return useSyncExternalStore(cursorSync.subscribe, cursorSync.get);
+export const cursorSync = {
+  get: (logId: string) => cur(logId).t,
+  /** 'plot' = set by a uPlot chart (charts sync natively); 'ext' = map, XY view or timeline (charts follow). */
+  source: (logId: string) => cur(logId).src,
+  set(logId: string, t: number | null, src: 'plot' | 'ext' = 'plot') {
+    const c = cur(logId);
+    if (t !== c.t || src !== c.src) { c.t = t; c.src = src; c.listeners.forEach((l) => l()); }
+  },
+  subscribe(logId: string, l: () => void) { const c = cur(logId); c.listeners.add(l); return () => { c.listeners.delete(l); }; },
+};
+export function useCursorT(logId: string): number | null {
+  return useSyncExternalStore((l) => cursorSync.subscribe(logId, l), () => cursorSync.get(logId));
 }

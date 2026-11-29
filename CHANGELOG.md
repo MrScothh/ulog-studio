@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9 — 2026-11-28
+
+- **Batteries**: every monitored battery (BAT1, BAT2…) is analysed, and the app detects which one powers the motors (its voltage drops at takeoff and dips when the thrust rises). On the Power page each battery can be set by hand (*Powers the motors* / *Avionics & sensors only*), remembered per vehicle; a battery missing from a log is ignored. Hover thrust is normalised on the motor battery only, and not at all when no logged battery powers the motors.
+- **Current not measured**: a battery that reads 0 A while armed is reported as "current not measured" instead of plotting zero current, consumed capacity and PX4's internal-resistance estimate.
+- **Side by side**: two logs, or two pages of one log, next to each other (title bar button). The right pane has its own log and page selectors; each pane has its own timeline, zoom, cursor and scroll; charts switch to one column to fit. The chart cursor is now per log, so hovering one log no longer moves the cursor of another.
+- **Scroll position remembered** per log and page: switching page or log tab and coming back returns to the same place.
+- **Compare flights rewritten**: flight cards with their chart colour and a reference flight; recomputed automatically. "What changed" lists the tuning parameters that differ; "Results" groups the metrics (flight, vibration, control, thrust & motors, system) with a bar per value and the change against the reference, green/red when better/worse. New: rate-loop phase/gain margins and gyro filter delay per flight, gyro logging rate (vibration left empty below 150 Hz instead of an aliased number), hover thrust and motor battery voltage against the time since takeoff. The full parameter diff is collapsed at the bottom.
 ## 0.1.8 — 2026-11-25
 
 - The navigation pane keeps a fixed width: it no longer widened while a page was still computing (visible on the Gyro filters and Rate loop pages).

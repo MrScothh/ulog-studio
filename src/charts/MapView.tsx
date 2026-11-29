@@ -69,7 +69,7 @@ export function MapView({ spec }: { spec: MapSpec }) {
   const stored = prefs.get<string>('basemap', 'offline');
   const [base, setBase] = useState<Basemap>(stored === 'satellite' ? 'satellite' : 'offline');
   const [tall, setTall] = useState(false);
-  const cursorT = useCursorT();
+  const cursorT = useCursorT(ctx.logId);
   const range = useTimeRange(ctx.logId);
   const replay = useReplayState();
   const pts = useMemo(() => Array.from(spec.lat, (la, i) => L.latLng(la, spec.lon[i])), [spec]);
@@ -119,9 +119,9 @@ export function MapView({ spec }: { spec: MapSpec }) {
         const d = (q.x - p0.x) ** 2 + (q.y - p0.y) ** 2;
         if (d < bd) { bd = d; best = i; }
       }
-      cursorSync.set(best >= 0 ? spec.t[best] : null, 'ext');
+      cursorSync.set(ctx.logId, best >= 0 ? spec.t[best] : null, 'ext');
     });
-    m.on('mouseout', () => { if (!replayState.get().playing) cursorSync.set(null, 'ext'); });
+    m.on('mouseout', () => { if (!replayState.get().playing) cursorSync.set(ctx.logId, null, 'ext'); });
     // the user moving the map turns "follow" off
     m.on('dragstart', () => { if (replayState.get().playing) replayState.set({ follow: false }); });
     const ro = new ResizeObserver(() => m.invalidateSize());

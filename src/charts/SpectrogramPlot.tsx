@@ -98,14 +98,14 @@ export function SpectrogramPlot({ spec }: { spec: SpectrogramSpec }) {
     if (u) u.setScale('x', { min: rangeRef.current[0], max: rangeRef.current[1] });
   }, [range, ctx.duration]);
 
-  useEffect(() => cursorSync.subscribe(() => {
-    if (cursorSync.source() !== 'ext') return;
+  useEffect(() => cursorSync.subscribe(ctx.logId, () => {
+    if (cursorSync.source(ctx.logId) !== 'ext') return;
     const u = plot.current;
     if (!u) return;
-    const t = cursorSync.get();
+    const t = cursorSync.get(ctx.logId);
     const inside = t != null && t >= (u.scales.x.min ?? 0) && t <= (u.scales.x.max ?? 0);
     (u.setCursor as (o: { left: number; top: number }, fire?: boolean, pub?: boolean) => void)(inside ? { left: u.valToPos(t!, 'x'), top: u.bbox.height / devicePixelRatio / 2 } : { left: -10, top: -10 }, false, false);
-  }), []);
+  }), [ctx.logId]);
 
   const legend = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

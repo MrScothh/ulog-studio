@@ -55,6 +55,8 @@ function itemHtml(it: PlotSpec, img: Map<string, string>): string {
       return `<div class="stats">${it.items.map((x) => `<div class="stat ${x.tone ?? ''}"><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b>${x.sub ? `<span class="muted">${esc(x.sub)}</span>` : ''}</div>`).join('')}</div>`;
     case 'text':
       return it.mono ? `<figure><figcaption>${esc(it.title ?? '')}</figcaption><pre>${esc(it.text)}</pre></figure>` : `<p class="note ${it.tone ?? ''}" style="white-space:pre-line">${it.title ? `<b>${esc(it.title)}</b><br>` : ''}${esc(it.text)}</p>`;
+    case 'metrics':
+      return `<figure><figcaption>${esc(it.title)}</figcaption><table><thead><tr><th>Metric</th>${it.flights.map((f, i) => `<th>${esc(f)}${i === it.ref ? ' (reference)' : ''}</th>`).join('')}</tr></thead><tbody>${it.groups.map((g) => `<tr><th colspan="${it.flights.length + 1}">${esc(g.title)}</th></tr>${g.rows.map((r) => `<tr><td>${esc(r.label)}${r.unit ? ` [${esc(r.unit)}]` : ''}</td>${it.flights.map((_, i) => `<td>${r.values ? (r.values[i] === null ? '–' : r.values[i]!.toFixed(r.digits ?? 2)) : esc(r.text?.[i] ?? '–')}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table>${it.note ? `<p class="muted">${esc(it.note)}</p>` : ''}</figure>`;
     case 'flow':
       return `<figure><figcaption>${esc(it.title)}</figcaption>${it.lanes.map((l) => `<p><b>${esc(l.label)}:</b> ${l.steps.map((st) => `${esc(st.title)}${st.sub ? ` <span class="muted">(${esc(st.sub)})</span>` : ''}`).join(' → ')}</p>`).join('')}${it.note ? `<p class="muted">${esc(it.note)}</p>` : ''}</figure>`;
     default: return '';

@@ -8,6 +8,7 @@ import { ser, timePlot, compact, fftPlot, specPlot, DEG, isAllConstant, maxAbs }
 import { eulerCols, gnssTopic, flightModes, AXES, airborneIntervals } from '../px4';
 import { unpackFifo } from '../ulog';
 import { diff, minMax, lowerBound } from '../dsp';
+import { batteries, roleText } from '../analysis/battery';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -379,18 +380,27 @@ export function thrustAndMag(log: ULog) {
 }
 
 export function power(log: ULog) {
-  const b = log.topic('battery_status');
-  const hasR = b && b.cols['internal_resistance_estimate'] && maxAbs(b.cols['internal_resistance_estimate']) > 0;
-  return timePlot('power', 'Power', [
-    ser(log, 'battery_status', 'voltage_v', 'Battery voltage [V]', 0),
-    ser(log, 'battery_status', 'current_a', 'Battery current [A]', 1),
-    ser(log, 'battery_status', 'discharged_mah', 'Discharged amount [mAh / 100]', 2, { scale: 0.01 }),
-    ser(log, 'battery_status', 'remaining', 'Battery remaining [0=empty, 10=full]', 3, { scale: 10 }),
-    hasR ? ser(log, 'battery_status', 'ocv_estimate', 'Open circuit voltage estimate [V]', 4) : undefined,
-    hasR ? ser(log, 'battery_status', 'internal_resistance_estimate', 'Internal resistance estimate [mΩ]', 5, { scale: 1000 }) : undefined,
-    ser(log, 'system_power', 'voltage5v_v', '5 V', 6),
-    ser(log, 'system_power', 'sensors3v3[0]', '3.3 V', 7),
-  ]);
+  const s: ReturnType<typeof ser>[] = [];
+  let c = 0;
+  for (const bi of batteries(log)) {
+    const b = log.topic(bi.key)!;
+    const n = `${bi.label} (${roleText(bi.role)})`;
+    // current, energy and PX4's open-circuit voltage / internal resistance estimates need a current sensor
+    const hasR = bi.currentMeasured && b.cols['internal_resistance_estimate'] && maxAbs(b.cols['internal_resistance_estimate']) > 0;
+    s.push(ser(log, bi.key, 'voltage_v', `${n} voltage [V]`, c++ % 8));
+    if (bi.currentMeasured) {
+      s.push(ser(log, bi.key, 'current_a', `${bi.label} current [A]`, c++ % 8));
+      s.push(ser(log, bi.key, 'discharged_mah', `${bi.label} discharged [mAh / 100]`, c++ % 8, { scale: 0.01 }));
+    }
+    s.push(ser(log, bi.key, 'remaining', `${bi.label} remaining [0=empty, 10=full]`, c++ % 8, { scale: 10 }));
+    if (hasR) {
+      s.push(ser(log, bi.key, 'ocv_estimate', `${bi.label} open circuit voltage estimate [V]`, c++ % 8));
+      s.push(ser(log, bi.key, 'internal_resistance_estimate', `${bi.label} internal resistance estimate [mΩ]`, c++ % 8, { scale: 1000 }));
+    }
+  }
+  s.push(ser(log, 'system_power', 'voltage5v_v', '5 V', c++ % 8));
+  s.push(ser(log, 'system_power', 'sensors3v3[0]', '3.3 V', c++ % 8));
+  return timePlot('power', 'Power', s);
 }
 
 export function temperature(log: ULog) {

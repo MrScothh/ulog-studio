@@ -1,15 +1,19 @@
 import iconUrl from '../assets/icon.svg';
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback, ReactNode } from 'react';
 import {
   FluentProvider, webLightTheme, webDarkTheme, makeStyles, tokens, Button, Tooltip, Tab, TabList, Menu, MenuTrigger, MenuPopover, MenuList, MenuItemRadio,
   NavDrawer, NavDrawerBody, NavItem, NavSectionHeader, NavDivider, Hamburger, Title3, Caption1, Badge, MessageBar, MessageBarBody, MessageBarActions, Spinner, Subtitle1, Body1, Switch, Text, mergeClasses,
+  ToggleButton, Dropdown, Option,
 } from '@fluentui/react-components';
 import {
   FolderOpenRegular, DismissRegular, WeatherMoonRegular, WeatherSunnyRegular, DesktopRegular, DocumentArrowDownRegular,
   HomeRegular, TargetArrowRegular, FlashRegular, PulseSquareRegular, FilterRegular, BranchForkRegular, BatteryChargeRegular, LocationRegular,
-  ServerRegular, OptionsRegular, ChatRegular, DataTrendingRegular, BranchCompareRegular, DocumentTableRegular, ArrowDownloadRegular,
+  ServerRegular, OptionsRegular, ChatRegular, DataTrendingRegular, BranchCompareRegular, DocumentTableRegular, ArrowDownloadRegular, LayoutColumnTwoRegular,
 } from '@fluentui/react-icons';
-import { useStore, store, openFiles, closeLog, setTheme, setNavOpen, dismissLoading, PageKey, ThemePref } from './store';
+import { useStore, store, openFiles, closeLog, setTheme, setNavOpen, dismissLoading, PageKey, ThemePref, openSplit, closeSplit, setSplit } from './store';
+import type { LogSummary } from '../core/types';
+import type { ChartTheme } from '../charts/theme';
+import { PaneContext, useElementWidth, useScrollMemory } from './pane';
 import { chartTheme } from '../charts/theme';
 import { ChartContext, ChartCtx } from '../charts/ChartContext';
 import { StandardPage } from '../pages/StandardPage';
@@ -57,7 +61,10 @@ const useStyles = makeStyles({
   railSep: { width: '28px', height: '1px', backgroundColor: tokens.colorNeutralStroke2, margin: '4px 0' },
   railBtn: { minWidth: '40px', width: '40px', height: '36px', position: 'relative' },
   railOn: { backgroundColor: tokens.colorSubtleBackgroundSelected, '::before': { content: '""', position: 'absolute', left: '-6px', top: '9px', bottom: '9px', width: '3px', borderRadius: '2px', backgroundColor: tokens.colorCompoundBrandStroke } },
-  main: { flexGrow: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' },
+  panes: { flexGrow: 1, minWidth: 0, display: 'flex' },
+  main: { flexGrow: 1, flexBasis: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' },
+  sidePane: { borderLeft: `1px solid ${tokens.colorNeutralStroke1}` },
+  splitBar: { display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', flexWrap: 'wrap' },
   mainInner: { maxWidth: '1680px', margin: '0 auto', padding: '16px 24px 48px 24px', display: 'flex', flexDirection: 'column', gap: '16px' },
   header: { display: 'flex', flexDirection: 'column', gap: '10px', position: 'sticky', top: 0, zIndex: 5, backgroundColor: tokens.colorNeutralBackground2, padding: '12px 0 10px 0', marginTop: '-16px' },
   headRow: { display: 'flex', alignItems: 'baseline', gap: '6px 14px', flexWrap: 'wrap', minWidth: 0 },
@@ -98,6 +105,80 @@ export async function filesFromList(list: FileList | File[]) {
   await openFiles(arr.map((f) => ({ name: f.name, data: () => f.arrayBuffer() })));
 }
 
+/** Scroll container of one pane: remembers the scroll position per log and page, exposes its width to the charts. */
+function Pane({ scrollKey, className, children }: { scrollKey: string; className?: string; children: ReactNode }) {
+  const s = useStyles();
+  const ref = useRef<HTMLElement>(null);
+  const width = useElementWidth(ref);
+  useScrollMemory(ref, scrollKey);
+  const ctx = useMemo(() => ({ width: width || 1200 }), [width]);
+  return (
+    <main className={mergeClasses(s.main, className)} ref={ref}>
+      <PaneContext.Provider value={ctx}>
+        <div className={s.mainInner}>{children}</div>
+      </PaneContext.Provider>
+    </main>
+  );
+}
+
+/** One log on one page: timeline header (with an optional toolbar) and the page. */
+function LogView({ log, page, theme, toolbar }: { log: LogSummary; page: PageKey; theme: ChartTheme; toolbar?: ReactNode }) {
+  const s = useStyles();
+  const showParamChanges = useStore((x) => x.showParamChanges);
+  const ctx: ChartCtx = useMemo(() => ({ logId: log.id, duration: log.durationS, modes: log.modes, paramChanges: log.paramChanges, theme, showParamChanges }), [log, theme, showParamChanges]);
+  const pageDef = PAGES.find((p) => p.key === page)!;
+  return (
+    <ChartContext.Provider value={ctx}>
+      <div className={s.header}>
+        {pageDef.global ? (
+          <div className={s.headRow}><Title3 as="h1" style={{ margin: 0 }}>{pageDef.label}</Title3></div>
+        ) : (
+          <div className={s.timeline}>
+            <FlightTimeline log={log} title={
+              <div className={s.headRow}>
+                <Title3 as="h1" style={{ margin: 0 }}>{pageDef.label}</Title3>
+                <Body1 className={s.meta} title={`${log.fileName} · ${log.swVersion ?? ''} · ${log.hw ?? ''}`}>{log.fileName.replace(/\.ulg$/i, '')} · {log.swVersion ?? 'unknown version'}{log.airframe ? ` · ${log.airframe}` : ''} · {fmtTime(log.durationS)}</Body1>
+                {!log.isSupportedVersion && <Badge color="warning" appearance="tint">PX4 &lt; 1.17: partially supported</Badge>}
+                {pageDef.time && log.paramChanges.length > 0 && <Switch checked={showParamChanges} onChange={(_, d) => store.set({ showParamChanges: d.checked })} label={`Param changes (${log.paramChanges.length})`} />}
+                {toolbar}
+              </div>
+            } />
+          </div>
+        )}
+      </div>
+      {page === 'filters' ? <FiltersPage log={log} />
+        : page === 'rateloop' ? <RateLoopPage log={log} />
+          : page === 'explorer' ? <ExplorerPage log={log} />
+            : page === 'compare' ? <ComparePage />
+              : page === 'pdiff' ? <ParamDiffPage />
+                : <StandardPage log={log} page={page} />}
+    </ChartContext.Provider>
+  );
+}
+
+/** Controls of the side pane: which log, which page, close. */
+function SplitBar({ logs, logId, page, mainPage }: { logs: LogSummary[]; logId: string; page?: PageKey; mainPage: PageKey }) {
+  const s = useStyles();
+  const name = (l: LogSummary) => l.fileName.replace(/\.ulg$/i, '');
+  const cur = logs.find((l) => l.id === logId);
+  const mainLabel = PAGES.find((p) => p.key === mainPage)?.label ?? '';
+  const pages = PAGES.filter((p) => !p.global);
+  return (
+    <div className={s.splitBar} onPointerDown={(e) => e.stopPropagation()}>
+      <Dropdown size="small" aria-label="Log in this pane" value={cur ? name(cur) : ''} selectedOptions={[logId]} style={{ minWidth: 180 }}
+        onOptionSelect={(_, d) => d.optionValue && setSplit({ logId: d.optionValue })}>
+        {logs.map((l) => <Option key={l.id} value={l.id} text={name(l)}>{name(l)}</Option>)}
+      </Dropdown>
+      <Dropdown size="small" aria-label="Page in this pane" value={page ? PAGES.find((p) => p.key === page)?.label ?? '' : `Same page (${mainLabel})`} selectedOptions={[page ?? 'same']} style={{ minWidth: 170 }}
+        onOptionSelect={(_, d) => setSplit({ page: d.optionValue === 'same' ? undefined : (d.optionValue as PageKey) })}>
+        <Option value="same" text={`Same page (${mainLabel})`}>Same page as the left pane</Option>
+        {pages.map((p) => <Option key={p.key} value={p.key} text={p.label}>{p.label}</Option>)}
+      </Dropdown>
+      <Tooltip content="Close the side-by-side view" relationship="label"><Button size="small" appearance="subtle" icon={<DismissRegular />} onClick={closeSplit} /></Tooltip>
+    </div>
+  );
+}
+
 export function App() {
   const s = useStyles();
   const themePref = useStore((x) => x.theme);
@@ -118,16 +199,17 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const mainRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
 
   useEffect(() => { document.documentElement.style.colorScheme = dark ? 'dark' : 'light'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
   useEffect(() => { void initialFiles().then((f) => { if (f.length) void openFiles(f); }); }, []);
-  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [page, activeId]);
 
   const ct = useMemo(() => chartTheme(dark), [dark]);
-  const ctx: ChartCtx | null = useMemo(() => active ? ({ logId: active.id, duration: active.durationS, modes: active.modes, paramChanges: active.paramChanges, theme: ct, showParamChanges }) : null, [active, ct, showParamChanges]);
   const pageDef = PAGES.find((p) => p.key === page)!;
+  const split = useStore((x) => x.split);
+  // side-by-side: hidden on narrow windows and on the pages that already span several logs
+  const sideLog = split && !narrow && !pageDef.global ? logs.find((l) => l.id === split.logId) : undefined;
+  const sidePage: PageKey = split?.page ?? page;
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); dragDepth.current = 0; setDragging(false);
@@ -170,6 +252,12 @@ export function App() {
             )}
           </div>
           <div className={s.right}>
+            {logs.length > 0 && (
+              <Tooltip content={narrow ? 'Widen the window to show two logs side by side' : pageDef.global ? 'This page already compares several logs' : split ? 'Close the side-by-side view' : 'Show two logs side by side'} relationship="label">
+                <ToggleButton appearance="subtle" icon={<LayoutColumnTwoRegular />} checked={!!split} disabled={narrow || pageDef.global}
+                  onClick={() => (split ? closeSplit() : openSplit())}>Side by side</ToggleButton>
+              </Tooltip>
+            )}
             {active && (
               <Tooltip content="Export an HTML report of this flight (all pages, charts as images)" relationship="description">
                 <Button appearance="subtle" icon={reportBusy ? <Spinner size="tiny" /> : <DocumentArrowDownRegular />} disabled={reportBusy} onClick={doReport}>Report</Button>
@@ -219,8 +307,8 @@ export function App() {
               </NavDrawerBody>
             </NavDrawer>
           )}
-          <main className={s.main} ref={mainRef}>
-            <div className={s.mainInner}>
+          <div className={s.panes}>
+            <Pane scrollKey={`main:${active ? active.id : 'none'}:${page}`}>
               {loading.length > 0 && (
                 <div className={s.loading}>
                   {loading.map((l) => (
@@ -233,35 +321,14 @@ export function App() {
               )}
               {!logs.length && !loading.length && !paramFiles.length && <Welcome onOpen={() => fileInput.current?.click()} />}
               {!active && paramFiles.length > 0 && <ParamDiffPage />}
-              {active && ctx && (
-                <ChartContext.Provider value={ctx}>
-                  <div className={s.header}>
-                    {pageDef.global ? (
-                      <div className={s.headRow}><Title3 as="h1" style={{ margin: 0 }}>{pageDef.label}</Title3></div>
-                    ) : (
-                      <div className={s.timeline}>
-                        <FlightTimeline log={active} title={
-                          <div className={s.headRow}>
-                            <Title3 as="h1" style={{ margin: 0 }}>{pageDef.label}</Title3>
-                            <Body1 className={s.meta} title={`${active.fileName} · ${active.swVersion ?? ''} · ${active.hw ?? ''}`}>{active.fileName.replace(/\.ulg$/i, '')} · {active.swVersion ?? 'unknown version'}{active.airframe ? ` · ${active.airframe}` : ''} · {fmtTime(active.durationS)}</Body1>
-                            {!active.isSupportedVersion && <Badge color="warning" appearance="tint">PX4 &lt; 1.17: partially supported</Badge>}
-                            {pageDef.time && active.paramChanges.length > 0 && <Switch checked={showParamChanges} onChange={(_, d) => store.set({ showParamChanges: d.checked })} label={`Param changes (${active.paramChanges.length})`} />}
-                          </div>
-                        } />
-                      </div>
-                    )}
-                  </div>
-                  {page === 'filters' ? <FiltersPage log={active} />
-                    : page === 'rateloop' ? <RateLoopPage log={active} />
-                      : page === 'explorer' ? <ExplorerPage log={active} />
-                        : page === 'compare' ? <ComparePage />
-                          : page === 'pdiff' ? <ParamDiffPage />
-                            : <StandardPage log={active} page={page} />}
-                </ChartContext.Provider>
-              )}
-              {!active && logs.length === 0 && loading.length === 0 && null}
-            </div>
-          </main>
+              {active && <LogView log={active} page={page} theme={ct} />}
+            </Pane>
+            {sideLog && (
+              <Pane scrollKey={`side:${sideLog.id}:${sidePage}`} className={s.sidePane}>
+                <LogView log={sideLog} page={sidePage} theme={ct} toolbar={<SplitBar logs={logs} logId={sideLog.id} page={split?.page} mainPage={page} />} />
+              </Pane>
+            )}
+          </div>
         </div>
         {dragging && (
           <div className={s.drop}>

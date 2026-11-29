@@ -4,6 +4,7 @@ import { ULog } from '../src/core/ulog';
 import { welch, peakIn, px4Notch, lowpass2, biquadResponse, cabs, carg, filtfilt, butterworth, alphaLpf, applyResponse, lfilter } from '../src/core/dsp';
 import { applyChain, chainResponse, FilterConfig } from '../src/core/analysis/filters';
 import { loopAt } from '../src/core/analysis/plantid';
+import { batteries, motorBattery, setBatteryRole } from '../src/core/analysis/battery';
 import { EventParser } from '../src/core/events';
 import { parseQgcParams, diffParams } from '../src/core/analysis/params';
 
@@ -37,6 +38,54 @@ function synthLog(): Uint8Array {
   w.msg('X', (b) => b.u8(0)); // garbage type -> resync
   return w.bytes();
 }
+
+/**
+ * A 60 s synthetic flight (takeoff at 10 s, landing at 50 s) with two monitored batteries: BAT1 feeds the avionics
+ * (no load from the motors), BAT2 the motors (sags with thrust, current not measured).
+ */
+function synthFlight(): Uint8Array {
+  const w = new W();
+  [0x55, 0x4c, 0x6f, 0x67, 0x01, 0x12, 0x35].forEach((b) => w.u8(b));
+  w.u8(1); w.u64(0);
+  w.msg('B', (b) => { for (let i = 0; i < 40; i++) b.u8(0); });
+  w.msg('F', (b) => b.str('vehicle_status:uint64_t timestamp;uint8_t arming_state;uint8_t[7] _padding0;'));
+  w.msg('F', (b) => b.str('vehicle_land_detected:uint64_t timestamp;bool landed;uint8_t[7] _padding0;'));
+  w.msg('F', (b) => b.str('vehicle_thrust_setpoint:uint64_t timestamp;float[3] xyz;uint8_t[4] _padding0;'));
+  w.msg('F', (b) => b.str('battery_status:uint64_t timestamp;float voltage_v;float current_a;uint8_t id;uint8_t[7] _padding0;'));
+  const topics: [number, string, number][] = [[1, 'vehicle_status', 0], [2, 'vehicle_land_detected', 0], [3, 'vehicle_thrust_setpoint', 0], [4, 'battery_status', 0], [5, 'battery_status', 1]];
+  for (const [id, name, multi] of topics) w.msg('A', (b) => { b.u8(multi); b.u16(id); b.str(name); });
+  let seed = 1;
+  const noise = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  const thrust = (t: number) => (t > 10 && t < 50 ? 0.5 + 0.12 * Math.sin(2 * Math.PI * 0.4 * t) + 0.05 * Math.sin(2 * Math.PI * 1.3 * t) : 0.02);
+  for (let k = 0; k <= 600; k++) {
+    const t = k * 0.1, us = Math.round(t * 1e6);
+    if (k % 5 === 0) w.msg('D', (b) => { b.u16(1); b.u64(us); b.u8(2); for (let i = 0; i < 7; i++) b.u8(0); });
+    if (k % 5 === 0) w.msg('D', (b) => { b.u16(2); b.u64(us); b.u8(t > 10 && t < 50 ? 0 : 1); for (let i = 0; i < 7; i++) b.u8(0); });
+    w.msg('D', (b) => { b.u16(3); b.u64(us); b.f32(0); b.f32(0); b.f32(-thrust(t)); for (let i = 0; i < 4; i++) b.u8(0); });
+    if (k % 2 === 0) {
+      w.msg('D', (b) => { b.u16(4); b.u64(us); b.f32(25.2 - 0.002 * t + 0.003 * noise()); b.f32(0.4); b.u8(1); for (let i = 0; i < 7; i++) b.u8(0); });
+      w.msg('D', (b) => { b.u16(5); b.u64(us); b.f32(50.4 - 0.01 * t - 6 * thrust(t) + 0.01 * noise()); b.f32(0); b.u8(2); for (let i = 0; i < 7; i++) b.u8(0); });
+    }
+  }
+  return w.bytes();
+}
+
+describe('batteries', () => {
+  it('finds which battery powers the motors, and honours a manual setting', () => {
+    const log = new ULog(synthFlight());
+    const b = batteries(log);
+    expect(b.map((x) => x.label)).toEqual(['BAT1', 'BAT2']);
+    expect(b[0].detected).toBe('avionics');
+    expect(b[1].detected).toBe('motors');
+    expect(b[0].currentMeasured).toBe(true);
+    expect(b[1].currentMeasured).toBe(false);
+    expect(motorBattery(log)?.label).toBe('BAT2');
+    setBatteryRole(log, 2, 'avionics');
+    expect(motorBattery(log)).toBeUndefined();
+    setBatteryRole(log, 2, undefined);
+    expect(motorBattery(log)?.label).toBe('BAT2');
+  });
+});
 
 describe('ULog parser', () => {
   it('decodes formats, nested arrays, params, messages and dropouts', () => {

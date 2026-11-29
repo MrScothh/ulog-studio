@@ -33,7 +33,7 @@ const useStyles = makeStyles({
 export function ReplayBar({ spec }: { spec: ReplaySpec }) {
   const s = useStyles();
   const ctx = useChartCtx();
-  const cur = useCursorT();
+  const cur = useCursorT(ctx.logId);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(prefs.get('replaySpeed', 5));
   const [head, setHead] = useState(spec.start);
@@ -52,7 +52,7 @@ export function ReplayBar({ spec }: { spec: ReplaySpec }) {
       let t = headRef.current + dt * speedRef.current;
       if (t >= spec.t1) { t = spec.t1; setPlaying(false); }
       headRef.current = t;
-      cursorSync.set(t, 'ext');
+      cursorSync.set(ctx.logId, t, 'ext');
       if (now - lastUi > 33) { setHead(t); lastUi = now; }
       if (t < spec.t1) raf = requestAnimationFrame(tick);
     };
@@ -62,7 +62,7 @@ export function ReplayBar({ spec }: { spec: ReplaySpec }) {
 
   useEffect(() => () => { replayState.set({ playing: false }); }, []);
 
-  const seek = (t: number) => { headRef.current = t; setHead(t); cursorSync.set(t, 'ext'); };
+  const seek = (t: number) => { headRef.current = t; setHead(t); cursorSync.set(ctx.logId, t, 'ext'); };
   const toggle = () => {
     if (!playing && headRef.current >= spec.t1 - 0.05) seek(spec.start);
     setPlaying(!playing);
