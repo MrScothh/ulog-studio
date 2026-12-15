@@ -99,6 +99,18 @@ export function XYPlot({ spec }: { spec: XYPlotSpec }) {
         const d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = i; }
       }
+      const s0 = spec.series[0], k = step(s0.x.length);
+      if (best >= 0 && k > 1 && s0.t) {
+        const c = best * k;
+        let bi = c, bd2 = Infinity;
+        for (let i = Math.max(0, c - k); i < Math.min(s0.x.length, c + k + 1); i++) {
+          const dx = u.valToPos(s0.x[i], 'x') - mx, dy = u.valToPos(s0.y[i], 'y') - my;
+          const d = dx * dx + dy * dy;
+          if (d < bd2) { bd2 = d; bi = i; }
+        }
+        cursorSync.set(ctx.logId, s0.t[bi], 'ext');
+        return;
+      }
       cursorSync.set(ctx.logId, best >= 0 ? p.t[best] : null, 'ext');
     };
     const onLeave = () => { if (!replayState.get().playing) cursorSync.set(ctx.logId, null, 'ext'); };

@@ -119,6 +119,14 @@ export function MapView({ spec }: { spec: MapSpec }) {
         const d = (q.x - p0.x) ** 2 + (q.y - p0.y) ** 2;
         if (d < bd) { bd = d; best = i; }
       }
+      if (best >= 0 && step > 1) {
+        const c = best;
+        for (let i = Math.max(0, c - step); i < Math.min(pts.length, c + step + 1); i++) {
+          const q = m.latLngToContainerPoint(pts[i]);
+          const d = (q.x - p0.x) ** 2 + (q.y - p0.y) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+      }
       cursorSync.set(ctx.logId, best >= 0 ? spec.t[best] : null, 'ext');
     });
     m.on('mouseout', () => { if (!replayState.get().playing) cursorSync.set(ctx.logId, null, 'ext'); });

@@ -9,6 +9,20 @@ import { timeSync, useTimeRange, cursorSync } from './timeSync';
 import { useWidth, wheelZoomPlugin } from './useUplot';
 import { saveCanvasPng, saveCsv } from '../app/platform';
 
+/** Index of the logged sample nearest to time x (the chart may only draw a thinned-out copy of the series). */
+function nearest(t: ArrayLike<number>, x: number): number {
+  let lo = 0, hi = t.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < x) lo = m + 1; else hi = m; }
+  if (lo > 0 && (lo === t.length || x - t[lo - 1] < t[lo] - x)) lo--;
+  return lo;
+}
+
+/** Time under the cursor, from the mouse position rather than from the nearest drawn point. */
+function cursorTime(u: uPlot): number | null {
+  const l = u.cursor.left;
+  return l == null || l < 0 ? null : u.posToVal(l, 'x');
+}
+
 function fmtVal(v: number | null | undefined): string {
   if (v == null || !isFinite(v)) return '–';
   const a = Math.abs(v);
@@ -48,12 +62,17 @@ export function TimePlot({ spec }: { spec: TimePlotSpec }) {
         { ...axisCommon(t), size: 58, label: spec.yLabel, labelSize: spec.yLabel ? 16 : 0, labelGap: 2, values: tickFormatter },
       ],
       series: [
-        { label: 'Time', value: (_u, v) => (v == null ? '–' : fmtTime(v)) },
+        { label: 'Time', value: (uu, v) => { const x = cursorTime(uu); return x != null ? fmtTime(x) : v == null ? '–' : fmtTime(v); } },
         ...spec.series.map((s) => {
           const c = seriesColor(t, s.color);
           const base: uPlot.Series = {
             label: s.label, stroke: c, width: s.width ?? 1.4, spanGaps: false,
-            value: (_u: uPlot, v: number | null) => fmtVal(v),
+            value: (uu: uPlot, v: number | null) => {
+              const x = cursorTime(uu);
+              if (x == null || !s.t.length) return fmtVal(v);
+              const i = nearest(s.t, x);
+              return fmtVal(s.y[i]);
+            },
             points: { show: false },
           };
           if (s.dash) base.dash = [6, 4];
@@ -78,9 +97,9 @@ export function TimePlot({ spec }: { spec: TimePlotSpec }) {
           u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
         }],
         setCursor: [(u) => {
-          const i = u.cursor.idx;
-          u.root.classList.toggle('u-idle', i == null);
-          cursorSync.set(ctx.logId, i != null ? (u.data[0][i] as number) : null);
+          const x = u.cursor.idx == null ? null : cursorTime(u);
+          u.root.classList.toggle('u-idle', x == null);
+          cursorSync.set(ctx.logId, x);
         }],
         drawClear: [(u) => {
           if (spec.noModes) return;
