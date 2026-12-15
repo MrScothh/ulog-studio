@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10 - 2026-12-15
+
+- **Cursor follows the mouse.** On long logs the charts draw a thinned-out copy of each series, and the cursor snapped to those points: the time, the legend values and the drone on the map moved in steps, and the legend showed the minimum or maximum of a bucket instead of the signal. The time under the cursor now comes from the mouse, the legend shows the logged sample nearest to it, and the map and XY hover refine their search on the logged points, so zoomed in the cursor moves sample by sample.
+
 ## 0.1.9 — 2026-11-28
 
 - **Batteries**: every monitored battery (BAT1, BAT2…) is analysed, and the app detects which one powers the motors (its voltage drops at takeoff and dips when the thrust rises). On the Power page each battery can be set by hand (*Powers the motors* / *Avionics & sensors only*), remembered per vehicle; a battery missing from a log is ignored. Hover thrust is normalised on the motor battery only, and not at all when no logged battery powers the motors.
