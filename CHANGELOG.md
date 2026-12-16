@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11 - 2026-12-16
+
+- **Privacy fix.** The Windows executables of 0.1.0 to 0.1.10 carried the build machine's local file paths (the folder of the Rust libraries, which includes the user name of that machine) inside Rust's error messages. Release builds now replace those paths with neutral names, and the release script refuses to publish an executable that still contains them. The installers of the earlier versions were taken down; the web app and the single HTML file never contained them.
+- Dependency update: cross-spawn 7.1.2 (build tooling only).
+
 ## 0.1.10 - 2026-12-15
 
 - **Cursor follows the mouse.** On long logs the charts draw a thinned-out copy of each series, and the cursor snapped to those points: the time, the legend values and the drone on the map moved in steps, and the legend showed the minimum or maximum of a bucket instead of the signal. The time under the cursor now comes from the mouse, the legend shows the logged sample nearest to it, and the map and XY hover refine their search on the logged points, so zoomed in the cursor moves sample by sample.

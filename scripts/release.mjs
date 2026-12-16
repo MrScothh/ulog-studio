@@ -40,11 +40,25 @@ const signEnv = {
   TAURI_SIGNING_PRIVATE_KEY: process.env.TAURI_SIGNING_PRIVATE_KEY ?? readFileSync(keyPath, 'utf8'),
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '',
 };
+// Rust keeps source paths in panic messages; the local ones contain the user name, so they go out as neutral names.
+// The last matching prefix wins: the more specific ones come last.
+signEnv.CARGO_ENCODED_RUSTFLAGS = [
+  '--remap-path-prefix', `${homedir()}=home`,
+  '--remap-path-prefix', `${process.env.CARGO_HOME ?? join(homedir(), '.cargo')}=cargo`,
+  '--remap-path-prefix', `${root}=src`,
+].join('\x1f');
 if (!flag('skip-build')) {
   run('npm', ['run', 'typecheck']);
   run('npm', ['run', 'build:web']);
   run('npm', ['run', 'build:single']);
   run('npx', ['tauri', 'build'], signEnv);
+}
+
+// Nothing personal may ship: the executable must not hold the home folder or the user name as a path
+const exeText = readFileSync(join(root, 'src-tauri', 'target', 'release', 'ulog-studio.exe')).toString('latin1').toLowerCase();
+const userName = homedir().split(/[\\/]/).pop().toLowerCase();
+for (const leak of [homedir().toLowerCase(), root.toLowerCase(), `\\${userName}\\`, `/${userName}/`]) {
+  if (exeText.includes(leak)) throw new Error(`the executable contains "${leak}": not publishing`);
 }
 
 const rel = join(root, 'release', tag);

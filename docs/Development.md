@@ -58,4 +58,4 @@ git commit -am "x.y.z: …" && git push
 node scripts/release.mjs --repo MrScothh/ulog-studio --notes "What changed"
 ```
 
-The script builds the installer, the single-file app and the PWA zip, creates the GitHub release and uploads `latest.json` (the updater manifest). Alternatively the *Release* workflow does the same on a `v*` tag once the signing key is stored as the `TAURI_SIGNING_PRIVATE_KEY` secret. The web app is redeployed to GitHub Pages on every push to `main`, and this documentation to the wiki on every change under `docs/`.
+The script builds the installer, the single-file app and the PWA zip, creates the GitHub release and uploads `latest.json` (the updater manifest). Release builds replace the build machine's local paths (home folder, Cargo registry, repository) with neutral names, and the script refuses to publish an executable that still contains the home folder or the user name. Alternatively the *Release* workflow does the same on a `v*` tag once the signing key is stored as the `TAURI_SIGNING_PRIVATE_KEY` secret. The web app is redeployed to GitHub Pages on every push to `main`, and this documentation to the wiki on every change under `docs/`.

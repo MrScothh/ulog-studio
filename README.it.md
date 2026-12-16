@@ -108,7 +108,7 @@ git commit -am "Release x.y.z"; git push
 node scripts/release.mjs --repo MrScothh/ulog-studio --notes "Novità…"
 ```
 
-Lo script compila le tre varianti, firma l'installer, crea la release con `gh` e carica `latest.json` (il manifest dell'updater, che punta all'asset tramite API). Le copie installate si aggiornano al controllo successivo.
+Lo script compila le tre varianti, firma l'installer, crea la release con `gh` e carica `latest.json` (il manifest dell'updater, che punta all'asset tramite API). Nelle build di release i percorsi locali della macchina (cartella utente, registro di Cargo, repository) diventano nomi neutri, e lo script non pubblica un eseguibile che contenga ancora la cartella utente o il nome utente. Le copie installate si aggiornano al controllo successivo.
 
 ## Metadata PX4 inclusi
 
