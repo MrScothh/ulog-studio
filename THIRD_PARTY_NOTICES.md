@@ -15,3 +15,4 @@
 | Comlink | Worker RPC | Apache-2.0 |
 | Tauri 2 and plugins | Desktop shell, updater, dialogs | MIT / Apache-2.0 |
 | keyring, reqwest, serde | Token storage, HTTP, JSON (Rust) | MIT / Apache-2.0 |
+| Other Rust crates of the desktop shell (through Tauri) | Windows executable | Mostly MIT / Apache-2.0; cssparser, cssparser-macros, dtoa-short, selectors and option-ext are MPL-2.0, used unmodified, source on [crates.io](https://crates.io) |

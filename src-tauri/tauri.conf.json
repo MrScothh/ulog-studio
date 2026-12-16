@@ -32,7 +32,7 @@
     "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "publisher": "ULog Studio",
-    "copyright": "BSD-3-Clause",
+    "copyright": "Copyright (c) 2026, MrScothh and ULog Studio contributors. BSD-3-Clause.",
     "category": "Utility",
     "shortDescription": "Offline PX4 flight log analyzer",
     "longDescription": "Analyse PX4 ULog flight logs offline: Flight Review plots, vibration and filter analysis, rate-loop identification, multi-flight comparison.",
